@@ -8,14 +8,21 @@ title: "HW4: Policy Gradients in Swimmer"
 
 ## What you will learn
 
-Implement episodic policy-gradient learning yourself, first using vanilla REINFORCE,
-then adding a learned value-function baseline. Compare their behavior rather than
-assuming that the more elaborate method always wins. The required experiment is
-small and CPU-only. No ROS, Gazebo, GPU, or ready-made RL algorithm is needed.
+Implement vanilla **REINFORCE** and **REINFORCE with baseline / actor–critic**,
+as taught in class. The focus is understanding and implementing both algorithms,
+explaining their differences, and comparing their behavior. Do not assume that
+the method with a learned baseline always performs better.
+
+This is a small continuous-control task designed for short experiments with
+small networks on a CPU. A GPU is optional and is not needed. Network-size and
+hyperparameter tuning are not the focus of this homework. No ROS, Gazebo, or
+ready-made RL algorithm is needed.
 
 Complete [installation and the environment demo](environment/README.md) first.
-Create your own training implementation in `my_solution/`; the supplied demo only
-checks simulator interaction. There is no training scaffold to fill in.
+Create your own training implementation in `my_solution/`. The supplied examples
+demonstrate simulator interaction and basic PyTorch usage; neither implements an
+RL algorithm. Use the Week 9 lectures, including *Policy gradients to actor–critic:
+essentials*, for the algorithm definitions.
 
 ## The Swimmer environment
 
@@ -72,109 +79,88 @@ explains the physical model, observation components, rewards, and defaults.
 [Gymnasium basic usage](https://gymnasium.farama.org/introduction/basic_usage/)
 explains the API and spaces.
 
-## Part A: Vanilla REINFORCE
+## Neural networks and PyTorch
 
-Let a trajectory contain observations $s_0,\ldots,s_{T-1}$, sampled actions
-$a_0,\ldots,a_{T-1}$, and their following rewards $r_0,\ldots,r_{T-1}$.
-A stochastic policy $\pi_\theta(a\mid s)$ is a probability density over actions,
-parameterized by a neural network. During training, sample actions; simply using
-a deterministic network output is not the REINFORCE estimator.
+Neural-network design is not the main focus of this homework. Small, simple
+networks, such as those in the provided example, are sufficient. You do not need
+to spend substantial time choosing network architectures or tuning their
+hyperparameters. Focus on correctly implementing REINFORCE and REINFORCE with
+baseline / actor–critic, understanding their differences, and interpreting your
+results.
 
-Use finite-horizon reward-to-go with **$\gamma=1$** in the required experiment:
+You may be new to neural networks or PyTorch. Here a network is a function
+approximator: it maps the observation to outputs using learned weights and biases.
+Hidden layers with nonlinear activations let it represent more than a linear
+mapping. The policy network supplies parameters for your action distribution;
+the value network predicts one number for each observation.
 
-$$G_t = \sum_{k=t}^{T-1}\gamma^{k-t}r_k.$$
+PyTorch represents batches of observations as tensors. Its `torch.nn` module
+provides network layers, autograd computes gradients of a scalar loss, and an
+optimizer updates the learned parameters. You still define the RL objectives
+and implement the algorithms yourself.
 
-This includes the reward produced by action $a_t$. Later actions cannot cause
-rewards that preceded them, so reward-to-go uses only current and future rewards.
-Its final element is the final reward, not zero. Optimize the episode loss:
+Run the commented [neural-network example](my_solution/nn_example.py) after setup:
 
-$$L_\pi = -\sum_{t=0}^{T-1}\log\pi_\theta(a_t\mid s_t)G_t.$$
-
-Gradient descent on the negative objective increases the probability of actions
-weighted favorably by their returns. Rewards need not be differentiable through
-the physics simulator; the gradient comes from the policy's log density.
-
-```text
-initialize policy network
-
-for each episode:
-    collect trajectory using current policy
-    calculate discounted returns G_t
-    calculate loss = -sum(log π(a_t | s_t) * G_t)
-    backpropagate loss
-    update policy
+```bash
+python assignments/hw04/my_solution/nn_example.py
 ```
 
-The loop above describes the one-episode estimator. For the required experiment,
-collect **ten complete episodes under the unchanged policy**, then average their
-summed episode losses and perform **one policy update**. Do not reuse old-policy
-trajectories in later policy updates. Keep returns separate at episode boundaries.
-For batch size $B=10$, the policy loss is
-$L_{\mathrm{batch}}=B^{-1}\sum_{i=1}^B L_\pi^{(i)}$.
-Batching independent episodes reduces Monte Carlo noise without changing REINFORCE.
-With $\gamma=1$, the reward-to-go weights optimize the same finite-horizon total
-reward used in evaluation; no additional outer discount factor is needed.
+It demonstrates separate networks, batched forward passes, and a generic
+optimizer step using **synthetic regression targets**. It does not train a
+swimmer or supply the RL objectives. Its two policy outputs are raw network
+outputs, not complete stochastic actions.
 
-### Why this homework uses an undiscounted horizon
+For background, use the official [PyTorch Quickstart](https://docs.pytorch.org/tutorials/beginner/basics/quickstart_tutorial.html),
+[Build the Neural Network](https://docs.pytorch.org/tutorials/beginner/basics/buildmodel_tutorial.html),
+and [Optimizing Model Parameters](https://docs.pytorch.org/tutorials/beginner/basics/optimization_tutorial.html)
+tutorials. The [distributions documentation](https://docs.pytorch.org/docs/stable/distributions.html)
+covers stochastic sampling and log probabilities. Keep the package versions from
+the setup guide; the tutorials are background reading.
 
-In Swimmer, an initial thrust followed by a stationary folded posture can score
-better under heavy discounting than a sustained gait. A value such as 0.99 has an
-effective reward horizon of roughly 100 steps, much shorter than the 1,000-step
-episode. For this finite-horizon assignment use 1, so late swimming still matters.
-The general return formula above also applies to discounted objectives, but changing
-$\gamma$ changes the task being optimized. See
-[Making Reinforcement Learning Work on Swimmer](https://arxiv.org/pdf/2208.07587).
-That paper reports older Swimmer versions and other algorithms; its benchmark
-scores are context, not required REINFORCE scores for this homework.
+### Suggested starting settings
 
-### Continuous actions and probabilities
+These small settings were used in the instructor's tested solution. You may use
+them as defaults rather than searching for a larger network or tuning extensively.
 
-Choose and document a stochastic policy appropriate for bounded continuous
-controls. The log probability is for the **whole two-dimensional action**, not
-two unrelated scalar losses. If its components are conditionally independent,
-the joint density is their product and its log is the sum of component logs.
+| Component | Suggested starting setting |
+| --- | --- |
+| Policy network | 8 inputs, two hidden layers of 32 units with `Tanh`, 2 outputs |
+| Separate value network | 8 inputs, two hidden layers of 32 units with `Tanh`, 1 output |
+| Optimizers | Separate Adam optimizers; policy learning rate 0.003, value learning rate 0.01 |
+| Numerical safeguard | Gradient-norm clipping at 10 for both networks |
+| Policy initialization | Zero biases; multiply initial output-layer weights by 0.01 |
+| If using a diagonal Gaussian policy | Initial learned log standard deviations of -0.5; clamp to `[-5, 1]` before exponentiation |
 
-Your executed actions must respect the action space, and the probability model
-must match how you generated them. Transforming a random variable changes its
-density. Sampling an unbounded Gaussian, clipping its action, and evaluating the
-ordinary Gaussian density at the clipped value is inconsistent: many samples
-collapse onto a boundary. Explain your own bounded-action construction and its
-log density. Standard PyTorch distributions and transforms are allowed.
+The two policy outputs can represent Gaussian means; you must also define the
+sampling distribution and respect action bounds. Document your choices and hold
+policy settings fixed across both methods and seeds. Assessment focuses on the
+algorithms and your explanation, not architecture searches or hyperparameter tuning.
 
-In score-function REINFORCE, sampled actions are treated as fixed observations
-when differentiating their log density. Do not accidentally replace this with a
-pathwise gradient through the sampled action. The
-[PyTorch distributions documentation](https://docs.pytorch.org/docs/stable/distributions.html)
-describes sampling and log probabilities. You must write your own policy and loop.
+## Part A: Vanilla REINFORCE
 
-## Part B: REINFORCE with a learned baseline
+Implement episodic REINFORCE with reward-to-go as taught in class. Use a neural
+network stochastic policy suitable for Swimmer's bounded continuous actions.
+Your probability model and joint action log probabilities must agree with how
+actions are sampled and executed. Explain your design in the report.
 
-Add a separate network $V_\phi(s)$ predicting the expected discounted reward-to-go
-from a state under the current policy. Construct:
+Follow the finite-horizon and batching requirements below: complete episodes,
+discount 1, and one policy update per batch of ten fresh episodes. Average summed
+episode losses over the batch; returns must not cross episode boundaries. Do not
+reuse a batch for later policy updates.
 
-$$A_t=G_t-V_\phi(s_t),\qquad
-L_\pi=-\sum_t\log\pi_\theta(a_t\mid s_t)A_t.$$
+## Part B: REINFORCE with baseline / actor–critic
 
-This compares a sampled outcome with the expected outcome at its state. An action
-can have positive absolute return but negative advantage. Because the baseline
-does not depend on the sampled action at that state, subtracting it leaves the
-expected score-function gradient unchanged under the usual regularity assumptions.
-A useful baseline can reduce variance; a poor or lagging prediction may not help.
+Implement REINFORCE with baseline / actor–critic, as taught in class. Introduce
+an additional function approximator—a separate neural network—to estimate the
+state-value function. This learned value estimate serves as the baseline.
+Compare the two methods and explain their differences.
 
-Before fitting to the current batch, obtain its baseline predictions and
-use them to construct its policy weights. Treat these weights as constants during
-the policy update: the policy loss must not train the value network. Separately
-fit the value network to the batch's Monte Carlo returns (computed separately
-for each episode). Average squared error over all collected transitions:
-
-$$L_V=\frac{1}{N}\sum_{i=1}^B\sum_{t=0}^{T_i-1}(V_\phi(s_t^{(i)})-G_t^{(i)})^2,
-\qquad N=\sum_{i=1}^B T_i.$$
-
-Use a separate optimizer and **20 value-gradient updates per collected batch**,
-fitting the same Monte Carlo targets. Construct the policy weights before these
-fits, and do not repeat the policy update on that batch. Explain the difference
-between value prediction error and the policy objective. Do not use TD targets,
-bootstrapping, GAE, replay buffers, PPO, SAC, or another actor-critic algorithm.
+For this homework, use complete-episode Monte Carlo returns for value fitting,
+with a separate optimizer and 20 value-gradient updates per collected batch.
+The policy update must use baseline predictions from before fitting to that
+batch, and must not train the value network. Average value MSE over collected
+transitions. Do not use TD targets, bootstrapping, GAE, replay buffers, PPO, or SAC
+in the required comparison.
 
 ## Library rules
 
@@ -197,12 +183,14 @@ evaluation, and comparison yourself. Attribute external conceptual references.
 | Budget | 500,000 training steps per method per seed (six runs) |
 | Episodes | Default 1,000-step limit; ten fresh episodes per policy update |
 | Discount | 1 (finite-horizon undiscounted objective) |
-| Compute | CPU; rendering disabled during training |
+| Compute | CPU is sufficient; GPU optional; rendering disabled during training |
 | Baseline fitting | Separate network/optimizer; 20 Monte Carlo MSE updates per batch |
 
 Choose a small policy architecture and policy optimizer settings, then hold them
-fixed across methods and seeds. For a given seed, both methods must begin with
-identical policy parameters. Initializing the extra value network must not change
+fixed across methods and seeds. Use the same hardware/device for both methods
+and all seeds, and disclose it with the runtime measurements. For a given seed,
+both methods must begin with identical policy parameters. Initializing the extra
+value network must not change
 the initial policy or consume the policy-sampling random stream. Seed Python,
 NumPy, PyTorch, environment resets and any distribution sampling you use;
 document the scheme. Equal seeds do not make later trajectories identical after
@@ -227,9 +215,10 @@ training environment or its random-number state. Evaluation steps do not count
 toward the training budget. Use the final checkpoint, not the best test-selected
 checkpoint. Optional deterministic evaluation must be labeled separately.
 
-For each episode report **undiscounted** return $\sum_t r_t$. With the required
-$\gamma=1$, this equals $G_0$, but not the average of all $G_t$ values or advantages. Compute each trained policy's ten-episode mean and sample standard
-deviation. Then compare the three seed-level means, reporting their mean and
+For each episode report **undiscounted return**, the sum of its rewards rather
+than an average of reward-to-go values or advantages. Compute each trained
+policy's ten-episode mean and sample standard deviation. Then compare the three
+seed-level means, reporting their mean and
 sample standard deviation. Three seeds offer limited evidence; do not present
 standard-deviation bands as confidence intervals or claim statistical certainty.
 
@@ -240,46 +229,36 @@ seed, method, and elapsed time. Retain the raw logs used to generate your figure
 A training curve includes exploration and changing policies; report final
 evaluation separately.
 
-### Required figures and results table
+### Results, visuals, and comparison
 
-Submit two figures with readable axes, legends, and captions. Their appearance
-and reward levels need not match the example figures.
+Include meaningful visuals and graphs in your report that communicate your final
+results and support a comparison of REINFORCE and REINFORCE with baseline /
+actor–critic. Choose the number, types, and layouts yourself. No particular figure
+design or table format is required.
 
-**Figure 1: Training learning curves, with two panels**
+Your presentation must provide evidence for both methods and all three training
+seeds. Report initial and final evaluation means and sample standard deviations
+for each method/seed, each method's across-seed mean and sample standard deviation
+of the seed-level evaluation means, and measured runtime. You may present these
+numerical summaries in text, visuals, or tables.
 
-- Left panel: all six **unsmoothed** individual seed curves (three per method),
-  with method and seed clearly identified.
-- Right panel: one mean curve per method, with shaded bands showing
-  **mean ± one sample standard deviation across the three seeds**.
-- X-axis: cumulative **training environment steps**, through 500,000.
-- Y-axis: **undiscounted training episode return**.
-- Compute across-seed statistics at matching training-step counts, not wall times.
-  State in the caption that the bands describe seed variability, not confidence
-  intervals. Optional additional smoothed curves must disclose their window,
-  apply it consistently, and preserve the raw logs.
+Use readable labels, units where relevant, legends, and captions that explain
+what is measured. Distinguish training observations from final evaluation.
+Explain any aggregation, error bars, or shaded bands, including whether
+variability is across episodes or training seeds. Disclose smoothing windows and
+apply them consistently; retain the raw logs. If comparing learning over training
+steps, align across-seed statistics at matching step counts. Standard deviations
+are not confidence intervals.
 
-**Figure 2: Final evaluation comparison**
+Discuss what the evidence says about learning behavior, final performance, and
+the role of the learned value baseline. Include unsuccessful runs and limitations;
+the baseline need not outperform vanilla REINFORCE.
 
-- X-axis: the two methods. Y-axis: **final stochastic evaluation return**.
-- Show three points per method. Each point is one trained seed's mean return
-  over its ten final evaluation episodes.
-- Show one bar per method: the mean of those three seed means.
-- Error bars show **± one sample standard deviation of the three seed means**,
-  not the standard deviation across pooled evaluation episodes.
-- The caption must specify ten episodes per trained policy, reset seeds
-  **30000–30009**, stochastic actions, and no learning during evaluation.
-
-Include a results table with initial and final ten-episode evaluation mean and
-sample standard deviation for each method/seed. Also report each method's
-across-seed mean and sample standard deviation of those evaluation means, and
-measured runtime. Standard deviations are not confidence intervals.
-
-Record CPU model, package versions, thread settings, and total training/evaluation
-wall time. Use a small network and avoid rendering. A near-zero initial torque mean can
-help avoid an immediate persistent push into joint limits; document your initialization. The budget is deliberately
-short; limited or noisy improvement is possible and is not a reason to conceal a
-run or change the required budget. Runtime measurements are in the verification
-record; they are not a guarantee for every laptop.
+Record CPU model, GPU/device if used, package versions, thread settings, and total
+training/evaluation wall time. The budget is deliberately short; limited or noisy
+improvement is possible and is not a reason to conceal a run or change the budget.
+Runtime measurements in the verification record demonstrate CPU feasibility,
+not a guarantee for every laptop.
 
 ## What to submit
 
@@ -287,14 +266,19 @@ Keep your source and report under `assignments/hw04/my_solution/`:
 
 - Training/evaluation/plotting code and reproducible commands from the repository root.
 - Configuration and lightweight raw logs for all six required runs.
-- Both required figures and the initial/final evaluation results table described above.
-- A short report (approximately 3–5 pages) explaining the policy, returns,
-  bounded actions, architecture, initialization, optimizers, baseline fitting,
-  randomness, fairness, runtime, observed variability, failures, and limitations.
-  Explain your design decisions and any changes from your initial design, with
-  reasons. Label optional experiments and protocol deviations separately from
-  the required comparison; disclose deviations explicitly.
-- Setup-demo results and commands for your own trained-policy viewer.
+- Final results and numerical evaluation summaries for both methods and all seeds.
+- A detailed report integrating meaningful visuals and graphs with a discussion
+  of the two algorithms, their differences, and your results. Explain the policy,
+  returns, bounded actions, value approximation, network and optimizer settings,
+  initialization, randomness, fairness, runtime, variability, failures, and
+  limitations. Justify design decisions and any changes, and distinguish
+  observations from your interpretation. There is no fixed page count; make the
+  report complete and readable. Label optional experiments and protocol deviations
+  separately and disclose them explicitly.
+- A README explaining how to run setup checks, training, evaluation, visual/report
+  generation, and your own trained-policy viewer for both methods from the
+  repository root. Include setup-demo results and explain how to reproduce or
+  obtain the final checkpoints.
 
 ### Live demonstration
 

@@ -1,0 +1,46 @@
+{
+  "config": {
+    "env": "Swimmer-v5",
+    "total_steps": 500000,
+    "episodes_per_batch": 10,
+    "gamma": 1.0,
+    "hidden": 32,
+    "policy_lr": 0.003,
+    "value_lr": 0.01,
+    "value_updates": 20,
+    "grad_clip": 10.0,
+    "init_log_std": -0.5,
+    "log_std_min": -5.0,
+    "log_std_max": 1.0,
+    "output_init_scale": 0.01,
+    "eval_reset_seeds": [
+      30000,
+      30001,
+      30002,
+      30003,
+      30004,
+      30005,
+      30006,
+      30007,
+      30008,
+      30009
+    ],
+    "eval_sampling_seed_base": 40000,
+    "torch_threads": 1,
+    "device": "cpu"
+  },
+  "training_seeds": [
+    0,
+    1,
+    2
+  ],
+  "system": {
+    "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+    "processor": "x86_64",
+    "python": "3.12.3",
+    "torch": "2.10.0+cpu",
+    "gymnasium": "1.2.3",
+    "mujoco": "3.15.0",
+    "numpy": "2.2.6"
+  }
+}

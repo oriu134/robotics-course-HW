@@ -1,44 +1,80 @@
-# Your HW4 implementation
+# HW4 solution: REINFORCE and REINFORCE with baseline
 
-Run commands from the repository root. Follow the
-[setup guide](../environment/README.md), then:
+The full discussion and figures are in [REPORT.md](REPORT.md).
+Run all commands from the repository root, on Ubuntu 24.04 (WSL2 works too).
+
+## Setup
+
+Install as described in the [setup guide](../environment/README.md), then in every terminal:
 
 ```bash
 source .venv/bin/activate
 unset PYTHONPATH
-python assignments/hw04/my_solution/demo_env.py
-python assignments/hw04/my_solution/demo_env.py --render --episodes 1
 ```
 
-The example runs random controls and prints spaces and returns. It does not learn.
-Headless is the default; the second command requires a working desktop/display.
+## Commands
 
-Create your own Python modules here for training, evaluation and plotting. No ROS
-package is needed. Use the same virtual environment; keep your entry-point commands
-in this README. Read [instructions.md](../instructions.md) before choosing your
-experiment settings. Place temporary results/checkpoints under root `build/hw04/`;
-copy required small logs, plots and the report into this folder for submission.
+```bash
+# Setup checks
+python assignments/hw04/my_solution/demo_env.py
+python assignments/hw04/my_solution/nn_example.py
+python -m pytest -q assignments/hw04/tests
 
-## Submission and live-demo checklist
+# Checks of our implementation
+python -m pytest -q assignments/hw04/my_solution
 
-- Source, configurations, raw logs for all six runs, and root-directory commands
-  to reproduce training, evaluation, and plotting.
-- A two-panel training figure: all six unsmoothed seed curves on the left;
-  each method's mean ± sample standard deviation across three seeds on the right.
-  Use training steps on the X-axis and undiscounted episode return on the Y-axis.
-- A final-evaluation figure: three seed-mean points per method, a bar for their
-  mean, and error bars for their sample standard deviation. Each point averages
-  ten stochastic evaluation episodes with reset seeds 30000–30009 and no learning.
-- A table of initial/final evaluation means and sample standard deviations per
-  method/seed, aggregate results, and runtime.
-- A 3–5-page report explaining decisions, changes and their reasons, settings,
-  fairness, results, failures, and limitations. Label optional experiments and
-  protocol deviations separately. Include setup-demo results.
-- Your own checkpoint viewer and root-directory commands for **both methods**.
-  Prepare one identified final training seed per method for live rendering without
-  learning or retraining. Keep checkpoints under ignored `build/hw04/`.
+# Short pilot, saved separately under build/hw04/pilot
+python assignments/hw04/my_solution/train.py --pilot
 
-See [the full requirements](../instructions.md#what-to-submit) for figure captions
-and statistical definitions. Submit a PR titled with all students' names; every
-group member attends the live defense. There is no minimum reward required to
-pass, and the baseline need not win. Instructor results are context, not targets.
+# All six required runs (about 9 minutes on our CPU), or a single one
+python assignments/hw04/my_solution/train.py
+python assignments/hw04/my_solution/train.py --method baseline --seed 2
+
+# Re-evaluate the final checkpoints and compare with the logs
+python assignments/hw04/my_solution/evaluate.py
+
+# Regenerate the figures and results/summary.md from the raw logs
+python assignments/hw04/my_solution/plot.py
+```
+
+`REPORT.md` is written by hand and includes the generated figures; if you retrain, update
+its tables from `results/summary.md`.
+
+## Live demonstration
+
+We show the final checkpoint of training seed 2 for both methods. No learning takes place.
+A desktop display is needed. Each episode is 40 simulated seconds; stop with Ctrl+C.
+
+```bash
+python assignments/hw04/my_solution/view_policy.py --method reinforce --seed 2
+python assignments/hw04/my_solution/view_policy.py --method baseline --seed 2
+```
+
+## Checkpoints
+
+Final checkpoints are saved as `build/hw04/checkpoints/<method>_seed<seed>.pt`. That folder
+is ignored by Git, so on a fresh clone create them with the training command above. Training
+is seeded; small numerical differences are possible on other hardware or package versions.
+
+## Setup-demo results
+
+```text
+Observation: Box(-inf, inf, (8,), float64)
+Action: Box(-1.0, 1.0, (2,), float32)
+Episode 0: steps=1000, return=10.434, terminated=False, truncated=True
+Episode 1: steps=1000, return=11.376, terminated=False, truncated=True
+PASS: random-action Swimmer interaction; no learning performed
+```
+
+The public checks (2) and our own checks (5) pass.
+
+## Files
+
+| File | Purpose |
+| --- | --- |
+| `policy_gradient.py` | Settings, policy, rollouts, returns, losses, evaluation |
+| `train.py` | Training loop for both methods, logging, checkpoints |
+| `evaluate.py`, `plot.py`, `view_policy.py` | Re-evaluation, figures and summary, viewer |
+| `test_solution.py` | Correctness checks |
+| `results/` | `config.json`, raw episode and update logs, evaluation returns, `summary.md` |
+| `demo_env.py`, `nn_example.py` | Supplied course examples, unchanged |

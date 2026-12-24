@@ -1,7 +1,8 @@
 # HW4 installation and environment guide
 
 Use Ubuntu 24.04 and Python 3.12 as the primary setup. Training runs on CPU without
-ROS, Gazebo or graphics. Other operating systems are not verified for this version.
+ROS, Gazebo or graphics. A GPU is optional and unnecessary for this small task;
+the tested setup below uses CPU. Other operating systems are not verified for this version.
 See [verification](VERIFICATION.md) for tested versions and runtime.
 
 ## 1. Install and activate
@@ -36,8 +37,10 @@ python -c 'import sys, gymnasium, mujoco, torch; print(sys.executable); print(gy
 ```
 
 Expect the executable inside `.venv`, the pinned versions, and `CUDA build: None`.
-Installing a CPU-only build does not by itself guarantee your code avoids other
-devices: keep networks and tensors on CPU. A small network often runs faster with
+For the default setup, keep networks and tensors on CPU. GPU runs are optional
+and require a compatible PyTorch installation; the supplied CPU wheel does not
+provide CUDA support. Use the same hardware/device for both methods and all
+seeds, and report it with your timings. A small network often runs faster with
 one PyTorch thread; record your thread settings in the report.
 
 ## 2. Check the simulator
@@ -63,6 +66,21 @@ with Ctrl+C after observation; train with rendering disabled. Default episodes
 represent 40 simulated seconds but headless simulation can run much faster.
 
 ## 3. Begin the assignment
+
+Small, simple networks are sufficient. Use the supplied example and suggested
+defaults rather than spending substantial time on network design or
+hyperparameter tuning. Focus on implementing and comparing the two RL algorithms.
+
+For a short PyTorch introduction using the same small network sizes as the
+instructor's solution, run:
+
+```bash
+python assignments/hw04/my_solution/nn_example.py
+```
+
+This example uses synthetic data, demonstrates a generic optimizer step, and
+does not implement an RL algorithm. See the
+[network introduction and suggested defaults](../instructions.md#neural-networks-and-pytorch).
 
 Read [the task](../instructions.md) and create your own training/evaluation code
 in `my_solution/`. This is ordinary Python; no colcon, ROS nodes or custom model

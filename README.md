@@ -37,10 +37,12 @@ PRM, A* and waypoint sequencing. Start with the
 [HW2 setup guide](assignments/hw02/environment/README.md) and
 [student examples](assignments/hw02/my_solution/README.md).
 
-HW4 uses Gymnasium MuJoCo `Swimmer-v5` for CPU-only policy-gradient learning.
-Students implement REINFORCE with and without a learned baseline. Start with the
-[HW4 setup guide](assignments/hw04/environment/README.md) and random-action demo.
-It needs no ROS or Gazebo.
+HW4 uses Gymnasium MuJoCo `Swimmer-v5` for policy-gradient learning with small
+networks. Students implement REINFORCE and REINFORCE with baseline / actor–critic.
+CPU is sufficient; GPU use is optional. Start with the
+[HW4 setup guide](assignments/hw04/environment/README.md), random-action demo,
+and [PyTorch network example](assignments/hw04/my_solution/nn_example.py).
+It needs no ROS or Gazebo; network tuning is not the focus.
 See its [verification record](assignments/hw04/environment/VERIFICATION.md) for runtime and limitations.
 HW6 supplies two offline odometry/LiDAR datasets for particle-filter SLAM. The
 development environment includes ground-truth answers; assessment answers are
@@ -66,7 +68,7 @@ robotics-course-HW/
         ├── my_solution/       # Setup example and student submissions
         └── tests/             # Public checks students can run
     ├── hw02/                  # Same layout; map and movement examples
-    ├── hw04/                  # CPU MuJoCo setup and random-action example
+    ├── hw04/                  # CPU MuJoCo setup, random-action and NN examples
     └── hw06/                  # Offline datasets, geometry and display utilities
 ```
 
